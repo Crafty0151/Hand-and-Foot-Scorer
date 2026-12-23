@@ -366,7 +366,7 @@
         const ROUND_MINIMUMS = [50, 90, 120, 150];
         const MAX_PLAYERS = 8;
         const STORAGE_KEY = 'hand_and_foot_gocc_v1';
-
+        const HISTORY_KEY = 'hand_and_foot_history_v1';
         const CARD_CALC_ITEMS = [
             { key: 'joker', label: 'Joker', pts: 50, color: 'text-purple-700 bg-purple-50 border-purple-200' },
             { key: 'a2', label: 'A & 2', pts: 20, color: 'text-blue-700 bg-blue-50 border-blue-200' },
@@ -379,10 +379,14 @@
         // --- App State ---
         let state = {
             activeTab: 0, // 0..3 for rounds, 'leaderboard' for summary
+            scoresView: 'current', // 'current' | 'history'
             activePlayerIndex: 0,
             calcOpen: false,
             players: []
         };
+
+        // Persistent array of completed games
+        let gameHistory = [];
 
         // Helper to create an empty round score object
         function createEmptyRound() {
@@ -452,9 +456,29 @@
             return {
                 activeTab,
                 activePlayerIndex,
+                scoresView: parsed.scoresView === 'history' ? 'history' : 'current',
                 calcOpen: Boolean(parsed.calcOpen),
                 players: normalizedPlayers
             };
+        }
+
+        function normalizeHistory(rawHistory) {
+            if (!Array.isArray(rawHistory)) return [];
+            return rawHistory
+                .filter(g => g && Array.isArray(g.players) && g.players.length > 0)
+                .map(g => ({
+                    id: g.id || ('g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+                    savedAt: g.savedAt || new Date().toISOString(),
+                    players: g.players.map(p => ({
+                        name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Player',
+                        rTotals: Array.isArray(p.rTotals) && p.rTotals.length === 4
+                            ? p.rTotals.map(n => Number(n) || 0)
+                            : [0, 0, 0, 0],
+                        grandTotal: Number(p.grandTotal) || 0
+                    })),
+                    winnerNames: Array.isArray(g.winnerNames) ? g.winnerNames : [],
+                    isTie: Boolean(g.isTie)
+                }));
         }
 
         // --- Persistence (localStorage) ---
@@ -465,19 +489,32 @@
                     const normalized = normalizeState(JSON.parse(raw));
                     if (normalized) {
                         state = normalized;
-                        return;
                     }
                 }
             } catch (e) {
                 console.warn('Could not load saved state:', e);
             }
-            // Default 2 players
-            state.players = [
-                createPlayer('Player 1'),
-                createPlayer('Player 2')
-            ];
-            state.activeTab = 0;
-            state.activePlayerIndex = 0;
+            if (!state.players || state.players.length === 0) {
+                state.players = [
+                    createPlayer('Player 1'),
+                    createPlayer('Player 2')
+                ];
+                state.activeTab = 0;
+                state.activePlayerIndex = 0;
+            }
+            loadHistory();
+        }
+
+        function loadHistory() {
+            try {
+                const raw = localStorage.getItem(HISTORY_KEY);
+                if (raw) {
+                    gameHistory = normalizeHistory(JSON.parse(raw));
+                }
+            } catch (e) {
+                console.warn('Could not load game history:', e);
+                gameHistory = [];
+            }
         }
 
         function saveState() {
@@ -485,6 +522,14 @@
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             } catch (e) {
                 console.warn('Could not save state:', e);
+            }
+        }
+
+        function saveHistory() {
+            try {
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(gameHistory));
+            } catch (e) {
+                console.warn('Could not save game history:', e);
             }
         }
 
@@ -515,7 +560,8 @@
                 const payload = {
                     app: 'hand-and-foot-scorekeeper',
                     exportedAt: new Date().toISOString(),
-                    ...state
+                    ...state,
+                    gameHistory
                 };
                 const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
                 const url = URL.createObjectURL(blob);
@@ -536,7 +582,7 @@
 
         function copySaveCode() {
             try {
-                const code = encodeSaveData(state);
+                const code = encodeSaveData({ ...state, gameHistory });
                 const temp = document.createElement('textarea');
                 temp.value = code;
                 temp.style.position = 'fixed';
@@ -569,10 +615,14 @@
                     const normalized = normalizeState(parsed);
                     if (!normalized) throw new Error('Invalid save structure');
                     state = normalized;
+                    if (Array.isArray(parsed.gameHistory)) {
+                        gameHistory = normalizeHistory(parsed.gameHistory);
+                        saveHistory();
+                    }
                     saveState();
                     render();
                     closeModal('backupModal');
-                    showToast('Game restored from file!');
+                    showToast('Game & history restored!');
                 } catch (err) {
                     console.error(err);
                     showToast('Invalid backup file', true);
@@ -599,11 +649,15 @@
                 const normalized = normalizeState(parsed);
                 if (!normalized) throw new Error('Invalid save structure');
                 state = normalized;
+                if (Array.isArray(parsed.gameHistory)) {
+                    gameHistory = normalizeHistory(parsed.gameHistory);
+                    saveHistory();
+                }
                 saveState();
                 inputEl.value = '';
                 render();
                 closeModal('backupModal');
-                showToast('Game restored!');
+                showToast('Game & history restored!');
             } catch (err) {
                 console.error(err);
                 showToast('Invalid save code', true);
@@ -959,6 +1013,37 @@
         function renderLeaderboard() {
             const container = document.getElementById('leaderboardView');
 
+            const viewToggleHtml = `
+                <div class="bg-white p-1 rounded-2xl border border-slate-200/80 grid grid-cols-2 gap-1 shadow-xs">
+                    <button
+                        onclick="setScoresView('current')"
+                        class="py-2 px-3 rounded-xl text-xs font-bold transition ${
+                            state.scoresView !== 'history'
+                                ? 'bg-felt-900 text-white shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-50'
+                        }"
+                    >
+                        <i class="fa-solid fa-ranking-star mr-1"></i> Current Game
+                    </button>
+                    <button
+                        onclick="setScoresView('history')"
+                        class="py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 ${
+                            state.scoresView === 'history'
+                                ? 'bg-felt-900 text-white shadow-xs'
+                                : 'text-slate-600 hover:bg-slate-50'
+                        }"
+                    >
+                        <i class="fa-solid fa-clock-rotate-left"></i> History & Stats
+                        ${gameHistory.length > 0 ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${state.scoresView === 'history' ? 'bg-felt-700 text-amber-300' : 'bg-slate-100 text-slate-600'}">${gameHistory.length}</span>` : ''}
+                    </button>
+                </div>
+            `;
+
+            if (state.scoresView === 'history') {
+                container.innerHTML = viewToggleHtml + renderHistoryStatsHtml();
+                return;
+            }
+
             const ranked = state.players.map((p, idx) => {
                 const rTotals = p.rounds.map(r => calcRoundTotal(r));
                 const grandTotal = rTotals.reduce((a, b) => a + b, 0);
@@ -966,22 +1051,64 @@
             }).sort((a, b) => b.grandTotal - a.grandTotal);
 
             const highScore = ranked[0]?.grandTotal ?? 0;
+            const secondScore = ranked[1]?.grandTotal ?? 0;
+            const totalDiff = highScore - secondScore;
+            const isTotalTie = ranked.length >= 2 && totalDiff === 0;
 
-            container.innerHTML = `
+            const marginBannerText = ranked.length < 2
+                ? 'Total pts'
+                : isTotalTie
+                    ? (highScore === 0 ? 'Even score' : 'Tied for 1st')
+                    : `${escapeHtml(ranked[0].name)} leads by ${fmt(totalDiff)} pts`;
+
+            // Build round-by-round margin rows (comparing top 2 in each round)
+            const roundMarginsHtml = [0, 1, 2, 3].map(rIdx => {
+                const roundSorted = state.players.map(p => ({
+                    name: p.name,
+                    score: calcRoundTotal(p.rounds[rIdx])
+                })).sort((a, b) => b.score - a.score);
+
+                const top = roundSorted[0];
+                const runnerUp = roundSorted[1];
+                const diff = runnerUp ? (top.score - runnerUp.score) : 0;
+                const tied = runnerUp && diff === 0;
+
+                let statusHtml = '<span class="text-slate-400 font-semibold">—</span>';
+                if (runnerUp) {
+                    if (tied) {
+                        statusHtml = `<span class="text-slate-500 font-semibold">${top.score === 0 ? '0 — 0' : 'Tied'}</span>`;
+                    } else {
+                        statusHtml = `<span class="text-slate-700 font-semibold truncate max-w-[130px] inline-block align-bottom">${escapeHtml(top.name)}</span> <span class="font-extrabold text-emerald-700">+${fmt(diff)}</span>`;
+                    }
+                }
+
+                return `
+                    <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-6 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold flex items-center justify-center">R${rIdx + 1}</span>
+                            <span class="text-slate-400 font-medium">${ROUND_MINIMUMS[rIdx]} min</span>
+                        </div>
+                        <div class="text-right tabular-nums">${statusHtml}</div>
+                    </div>
+                `;
+            }).join('');
+
+            container.innerHTML = viewToggleHtml + `
                 <!-- Leader Highlight Card -->
-                <div class="bg-gradient-to-br from-felt-900 to-emerald-800 rounded-2xl p-4 text-white shadow-md flex items-center justify-between">
-                    <div class="flex items-center gap-3">
+                <div class="bg-gradient-to-br from-felt-900 to-emerald-800 rounded-2xl p-4 text-white shadow-md flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-3 min-w-0">
                         <div class="w-12 h-12 rounded-2xl bg-amber-400 text-amber-950 flex items-center justify-center text-2xl shadow-sm shrink-0">
                             <i class="fa-solid fa-trophy"></i>
                         </div>
-                        <div>
-                            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Current Leader</span>
-                            <h2 class="text-xl font-extrabold leading-tight">${escapeHtml(ranked[0]?.name || '—')}</h2>
+                        <div class="min-w-0">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">${isTotalTie ? 'Tied Leaders' : 'Current Leader'}</span>
+                            <h2 class="text-xl font-extrabold leading-tight truncate">${isTotalTie ? `${escapeHtml(ranked[0].name)} & ${escapeHtml(ranked[1].name)}` : escapeHtml(ranked[0]?.name || '—')}</h2>
+                            <span class="text-[11px] text-emerald-200 font-medium block mt-0.5 truncate">${marginBannerText}</span>
                         </div>
                     </div>
-                    <div class="text-right">
+                    <div class="text-right shrink-0">
                         <span class="text-2xl font-extrabold text-amber-300">${fmt(highScore)}</span>
-                        <span class="block text-[11px] text-emerald-200 font-medium">Total pts</span>
+                        <span class="block text-[11px] text-emerald-200 font-medium">Top score</span>
                     </div>
                 </div>
 
@@ -1002,18 +1129,22 @@
                             </thead>
                             <tbody class="divide-y divide-slate-100">
                                 ${ranked.map((p, rankIdx) => {
-                                    const isLeader = rankIdx === 0 && p.grandTotal !== 0;
+                                    const gap = p.grandTotal - highScore;
+                                    const isLeader = gap === 0 && ranked[0].grandTotal !== 0;
                                     return `
                                     <tr class="${isLeader ? 'bg-amber-50/60' : 'hover:bg-slate-50'}">
-                                        <td class="py-3.5 pl-3 pr-1 font-bold ${isLeader ? 'text-amber-600' : 'text-slate-400'}">
-                                            ${rankIdx === 0 ? '<i class="fa-solid fa-crown text-amber-500"></i>' : rankIdx + 1}
+                                        <td class="py-3 pl-3 pr-1 font-bold ${isLeader ? 'text-amber-600' : 'text-slate-400'}">
+                                            ${rankIdx === 0 || gap === 0 ? '<i class="fa-solid fa-crown text-amber-500"></i>' : rankIdx + 1}
                                         </td>
-                                        <td class="py-3.5 px-2 font-bold text-slate-900 max-w-[100px] truncate">${escapeHtml(p.name)}</td>
-                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[0])}</td>
-                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[1])}</td>
-                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[2])}</td>
-                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[3])}</td>
-                                        <td class="py-3.5 pl-2 pr-3 text-right font-extrabold tabular-nums ${p.grandTotal < 0 ? 'text-rose-600' : 'text-felt-800'}">${fmt(p.grandTotal)}</td>
+                                        <td class="py-3 px-2 font-bold text-slate-900 max-w-[110px]">
+                                            <div class="truncate">${escapeHtml(p.name)}</div>
+                                            ${gap < 0 ? `<div class="text-[10px] font-semibold text-rose-600 tabular-nums">${fmt(gap)} vs 1st</div>` : ''}
+                                        </td>
+                                        <td class="py-3 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[0])}</td>
+                                        <td class="py-3 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[1])}</td>
+                                        <td class="py-3 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[2])}</td>
+                                        <td class="py-3 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[3])}</td>
+                                        <td class="py-3 pl-2 pr-3 text-right font-extrabold tabular-nums ${p.grandTotal < 0 ? 'text-rose-600' : 'text-felt-800'}">${fmt(p.grandTotal)}</td>
                                     </tr>
                                     `;
                                 }).join('')}
@@ -1021,10 +1152,242 @@
                         </table>
                     </div>
                 </div>
+
+                <!-- Round-by-Round Score Difference Card -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="bg-slate-50 px-3.5 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <i class="fa-solid fa-scale-balanced text-emerald-600 mr-1"></i> Round-by-Round Margin
+                        </span>
+                        <span class="text-[10px] font-semibold text-slate-400">Leader vs 2nd</span>
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                        ${roundMarginsHtml}
+                        <div class="flex items-center justify-between px-3.5 py-2.5 text-xs bg-slate-900 text-white">
+                            <span class="font-bold uppercase tracking-wider text-amber-300">Total Diff</span>
+                            <span class="font-extrabold tabular-nums">${
+                                ranked.length < 2
+                                    ? '—'
+                                    : isTotalTie
+                                        ? 'Tied'
+                                        : `${escapeHtml(ranked[0].name)} +${fmt(totalDiff)}`
+                            }</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Finish & Save Game Action -->
+                <button
+                    onclick="finishAndSaveGame()"
+                    class="w-full py-3.5 rounded-2xl bg-felt-900 hover:bg-felt-800 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition flex items-center justify-center gap-2"
+                >
+                    <i class="fa-solid fa-flag-checkered text-amber-300"></i>
+                    Finish & Save Game to History
+                </button>
+            `;
+        }
+
+        function renderHistoryStatsHtml() {
+            const statsMap = {};
+            const allScores = [];
+
+            gameHistory.forEach(g => {
+                const winnerKeys = new Set(g.winnerNames.map(n => n.trim().toLowerCase()));
+                g.players.forEach(p => {
+                    const key = p.name.trim().toLowerCase();
+                    if (!statsMap[key]) {
+                        statsMap[key] = { displayName: p.name.trim(), wins: 0, games: 0, bestScore: -Infinity };
+                    }
+                    statsMap[key].games += 1;
+                    if (winnerKeys.has(key)) statsMap[key].wins += 1;
+                    if (p.grandTotal > statsMap[key].bestScore) statsMap[key].bestScore = p.grandTotal;
+                    allScores.push({
+                        name: p.name,
+                        score: p.grandTotal,
+                        savedAt: g.savedAt
+                    });
+                });
+            });
+
+            const playerStats = Object.values(statsMap).sort((a, b) => {
+                if (b.wins !== a.wins) return b.wins - a.wins;
+                return b.bestScore - a.bestScore;
+            });
+
+            const topScores = allScores
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 10);
+
+            if (gameHistory.length === 0) {
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200/80 p-6 text-center space-y-2 shadow-sm">
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto text-xl">
+                            <i class="fa-solid fa-clock-rotate-left"></i>
+                        </div>
+                        <h3 class="font-bold text-slate-900">No Saved Games Yet</h3>
+                        <p class="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
+                            Tap <strong>Finish &amp; Save Game</strong> on the Current Game tab to record a match, track win totals, and build your top scores leaderboard.
+                        </p>
+                        <p class="text-[11px] text-slate-400 pt-1">
+                            Stored locally in this browser and included in Save &amp; Backup exports.
+                        </p>
+                    </div>
+                `;
+            }
+
+            const formatDate = iso => {
+                try {
+                    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+                } catch {
+                    return '';
+                }
+            };
+
+            return `
+                <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-2xl px-3.5 py-2.5 text-[11px] text-emerald-900 flex items-start gap-2">
+                    <i class="fa-solid fa-circle-info text-emerald-600 mt-0.5 shrink-0"></i>
+                    <span>Stats are saved locally in this browser and automatically included when you use <strong>Save &amp; Backup</strong> (floppy disk icon).</span>
+                </div>
+
+                <!-- Running Win Totals -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="bg-slate-50 px-3.5 py-2.5 border-b border-slate-200/80">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <i class="fa-solid fa-medal text-amber-500 mr-1"></i> Running Win Totals
+                        </span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="border-b border-slate-100 text-[10px] uppercase tracking-wider text-slate-400">
+                                <tr>
+                                    <th class="py-2.5 pl-3.5 pr-2">Player</th>
+                                    <th class="py-2.5 px-2 text-center">Wins</th>
+                                    <th class="py-2.5 px-2 text-center">Games</th>
+                                    <th class="py-2.5 px-2 text-center">Win %</th>
+                                    <th class="py-2.5 pl-2 pr-3.5 text-right">Best</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${playerStats.map(s => {
+                                    const pct = s.games > 0 ? Math.round((s.wins / s.games) * 100) : 0;
+                                    return `
+                                    <tr>
+                                        <td class="py-2.5 pl-3.5 pr-2 font-bold text-slate-900 truncate max-w-[120px]">${escapeHtml(s.displayName)}</td>
+                                        <td class="py-2.5 px-2 text-center font-extrabold text-emerald-700">${s.wins}</td>
+                                        <td class="py-2.5 px-2 text-center text-slate-600">${s.games}</td>
+                                        <td class="py-2.5 px-2 text-center text-slate-600">${pct}%</td>
+                                        <td class="py-2.5 pl-2 pr-3.5 text-right font-bold text-slate-900 tabular-nums">${fmt(s.bestScore)}</td>
+                                    </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Past Top Scores -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="bg-slate-50 px-3.5 py-2.5 border-b border-slate-200/80">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <i class="fa-solid fa-star text-amber-500 mr-1"></i> Past Top Scores
+                        </span>
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                        ${topScores.map((entry, idx) => `
+                            <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <span class="w-5 text-center font-bold ${idx === 0 ? 'text-amber-500' : 'text-slate-400'}">${idx + 1}</span>
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-slate-900 truncate">${escapeHtml(entry.name)}</div>
+                                        <div class="text-[10px] text-slate-400">${formatDate(entry.savedAt)}</div>
+                                    </div>
+                                </div>
+                                <span class="font-extrabold text-sm tabular-nums ${entry.score < 0 ? 'text-rose-600' : 'text-felt-800'}">${fmt(entry.score)}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+
+                <!-- Recent Saved Games -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="bg-slate-50 px-3.5 py-2.5 border-b border-slate-200/80 flex items-center justify-between">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            <i class="fa-solid fa-list text-slate-400 mr-1"></i> Recent Saved Games
+                        </span>
+                        <span class="text-[10px] font-semibold text-slate-400">${gameHistory.length} total</span>
+                    </div>
+                    <div class="divide-y divide-slate-100">
+                        ${gameHistory.map(g => {
+                            const sorted = [...g.players].sort((a, b) => b.grandTotal - a.grandTotal);
+                            return `
+                            <div class="p-3.5 space-y-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="text-[11px] font-semibold text-slate-400">${formatDate(g.savedAt)}</span>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 truncate">
+                                            ${g.isTie ? `Tie: ${g.winnerNames.map(escapeHtml).join(', ')}` : `Winner: ${escapeHtml(g.winnerNames[0] || '')}`}
+                                        </span>
+                                    </div>
+                                    <button onclick="deleteHistoryGame('${g.id}')" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center transition" title="Delete saved game" aria-label="Delete saved game">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                </div>
+                                <div class="flex flex-wrap gap-1.5">
+                                    ${sorted.map(p => `
+                                        <span class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 font-semibold text-slate-700">
+                                            ${escapeHtml(p.name)}: <strong class="text-slate-900 tabular-nums">${fmt(p.grandTotal)}</strong>
+                                        </span>
+                                    `).join('')}
+                                </div>
+                            </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
             `;
         }
 
         // --- Actions ---
+        function setScoresView(view) {
+            state.scoresView = view;
+            saveState();
+            renderLeaderboard();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function finishAndSaveGame() {
+            const playersSummary = state.players.map(p => {
+                const rTotals = p.rounds.map(r => calcRoundTotal(r));
+                const grandTotal = rTotals.reduce((a, b) => a + b, 0);
+                return { name: p.name.trim() || 'Player', rTotals, grandTotal };
+            });
+
+            const maxScore = Math.max(...playersSummary.map(p => p.grandTotal));
+            const winners = playersSummary.filter(p => p.grandTotal === maxScore);
+
+            const record = {
+                id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                savedAt: new Date().toISOString(),
+                players: playersSummary,
+                winnerNames: winners.map(w => w.name),
+                isTie: winners.length > 1
+            };
+
+            gameHistory.unshift(record);
+            saveHistory();
+            state.scoresView = 'history';
+            saveState();
+            render();
+            showToast('Game saved to History & Stats!');
+        }
+
+        function deleteHistoryGame(id) {
+            gameHistory = gameHistory.filter(g => g.id !== id);
+            saveHistory();
+            renderLeaderboard();
+            showToast('Saved game removed');
+        }
+
         function switchTab(tab) {
             state.activeTab = tab;
             saveState();
