@@ -46,7 +46,7 @@
         * {
             -webkit-tap-highlight-color: transparent;
         }
-        /* Custom subtle animations */
+        /* Subtle entrance animation */
         @keyframes fadeIn {
             from { opacity: 0; transform: translateY(6px); }
             to { opacity: 1; transform: translateY(0); }
@@ -54,21 +54,13 @@
         .animate-fade-in {
             animation: fadeIn 0.2s ease-out forwards;
         }
-        /* Toggle Switch Styling */
-        .toggle-checkbox:checked {
-            right: 0;
-            border-color: #059669;
-        }
-        .toggle-checkbox:checked + .toggle-label {
-            background-color: #059669;
-        }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col pb-24">
 
-    <!-- Sticky Mini-Header -->
+    <!-- Sticky Top Header -->
     <header class="sticky top-0 z-30 bg-felt-900 text-white shadow-md">
-        <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div class="max-w-lg mx-auto px-3 py-3 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2.5 min-w-0">
                 <div class="w-9 h-9 rounded-xl bg-felt-700 flex items-center justify-center shrink-0 shadow-inner border border-felt-600">
                     <i class="fa-solid fa-layer-group text-amber-300 text-base"></i>
@@ -80,15 +72,18 @@
                     </p>
                 </div>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-                <button onclick="openModal('rulesModal')" class="px-3 py-2 rounded-xl bg-felt-800 hover:bg-felt-700 active:scale-95 transition text-xs font-semibold flex items-center gap-1.5 border border-felt-700" aria-label="Point Values">
-                    <i class="fa-solid fa-circle-info text-amber-300"></i>
-                    <span>Points</span>
+            <!-- Top-Right Action Icons -->
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="openModal('backupModal')" class="p-2 w-9 h-9 rounded-xl bg-felt-800 hover:bg-felt-700 active:scale-95 transition flex items-center justify-center border border-felt-700" title="Save / Backup Game" aria-label="Save and Backup">
+                    <i class="fa-solid fa-floppy-disk text-emerald-200 text-sm"></i>
                 </button>
-                <button onclick="openModal('playersModal')" class="p-2 w-9 h-9 rounded-xl bg-felt-800 hover:bg-felt-700 active:scale-95 transition flex items-center justify-center border border-felt-700" aria-label="Manage Players">
+                <button onclick="openModal('playersModal')" class="p-2 w-9 h-9 rounded-xl bg-felt-800 hover:bg-felt-700 active:scale-95 transition flex items-center justify-center border border-felt-700" title="Manage Players" aria-label="Manage Players">
                     <i class="fa-solid fa-users text-emerald-100 text-sm"></i>
                 </button>
-                <button onclick="openModal('resetModal')" class="p-2 w-9 h-9 rounded-xl bg-rose-600/90 hover:bg-rose-600 active:scale-95 transition flex items-center justify-center border border-rose-500/50" aria-label="New Game">
+                <button onclick="openModal('rulesModal')" class="p-2 w-9 h-9 rounded-xl bg-felt-800 hover:bg-felt-700 active:scale-95 transition flex items-center justify-center border border-felt-700" title="Point Values" aria-label="Point Values">
+                    <i class="fa-solid fa-circle-info text-amber-300 text-sm"></i>
+                </button>
+                <button onclick="openModal('resetModal')" class="p-2 w-9 h-9 rounded-xl bg-rose-600/90 hover:bg-rose-600 active:scale-95 transition flex items-center justify-center border border-rose-500/50" title="New Game" aria-label="New Game">
                     <i class="fa-solid fa-rotate-right text-white text-sm"></i>
                 </button>
             </div>
@@ -143,6 +138,71 @@
             </button>
         </div>
     </nav>
+
+    <!-- Save / Backup Modal (Export & Import) -->
+    <div id="backupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" onclick="closeModalOnBackdrop(event, 'backupModal')">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden animate-fade-in">
+            <div class="bg-felt-900 text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-floppy-disk text-amber-300"></i>
+                    <h2 class="font-bold text-lg">Save & Backup</h2>
+                </div>
+                <button onclick="closeModal('backupModal')" class="w-8 h-8 rounded-full bg-felt-800 flex items-center justify-center text-emerald-100 hover:bg-felt-700">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-sm">
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    Progress saves automatically on this device. Use these options to back up a game in progress or move it between browsers.
+                </p>
+
+                <!-- Export Section -->
+                <div class="bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3.5 space-y-2.5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                        <i class="fa-solid fa-download"></i> Export Current Game
+                    </h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="exportSaveFile()" class="py-2.5 px-3 rounded-xl bg-felt-900 hover:bg-felt-800 text-white font-bold text-xs active:scale-95 transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-file-arrow-down"></i> Save File
+                        </button>
+                        <button onclick="copySaveCode()" class="py-2.5 px-3 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 font-bold text-xs border border-emerald-300 active:scale-95 transition flex items-center justify-center gap-1.5">
+                            <i class="fa-solid fa-copy"></i> Copy Code
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Import Section -->
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-3">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-upload"></i> Import Saved Game
+                    </h3>
+
+                    <!-- File Upload -->
+                    <label class="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-800 font-bold text-xs border border-slate-300 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-file-arrow-up text-emerald-700"></i> Choose Backup (.json)
+                        <input type="file" id="importFileInput" accept=".json,application/json" onchange="importSaveFile(event)" class="hidden">
+                    </label>
+
+                    <div class="flex items-center gap-2 text-[10px] font-bold uppercase text-slate-400">
+                        <div class="h-px bg-slate-200 flex-1"></div>
+                        <span>or paste code</span>
+                        <div class="h-px bg-slate-200 flex-1"></div>
+                    </div>
+
+                    <!-- Paste Code -->
+                    <textarea
+                        id="importCodeInput"
+                        rows="3"
+                        placeholder="Paste your saved code here..."
+                        class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
+                    ></textarea>
+                    <button onclick="importSaveCode()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs active:scale-95 transition flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-check"></i> Load Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Point Values / Rules Modal -->
     <div id="rulesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" onclick="closeModalOnBackdrop(event, 'rulesModal')">
@@ -297,7 +357,7 @@
     </div>
 
     <!-- Toast Notification -->
-    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 whitespace-nowrap">
         Saved
     </div>
 
@@ -316,7 +376,7 @@
             { key: 'r3', label: 'Unplayed Red 3', pts: -300, color: 'text-rose-700 bg-rose-50 border-rose-200' },
         ];
 
-        // --- State ---
+        // --- App State ---
         let state = {
             activeTab: 0, // 0..3 for rounds, 'leaderboard' for summary
             activePlayerIndex: 0,
@@ -347,33 +407,74 @@
             };
         }
 
-        // --- Persistence ---
+        // Normalize imported or loaded state for backward compatibility
+        function normalizeState(parsed) {
+            if (!parsed || !Array.isArray(parsed.players) || parsed.players.length === 0) {
+                return null;
+            }
+            const normalizedPlayers = parsed.players.slice(0, MAX_PLAYERS).map((p, idx) => {
+                const rounds = [];
+                for (let i = 0; i < 4; i++) {
+                    const src = (Array.isArray(p.rounds) && p.rounds[i]) ? p.rounds[i] : {};
+                    const empty = createEmptyRound();
+                    rounds.push({
+                        perfectCut: Boolean(src.perfectCut),
+                        goingOut: Boolean(src.goingOut),
+                        wildBooks: Math.max(0, parseInt(src.wildBooks, 10) || 0),
+                        cleanBooks: Math.max(0, parseInt(src.cleanBooks, 10) || 0),
+                        dirtyBooks: Math.max(0, parseInt(src.dirtyBooks, 10) || 0),
+                        playedRed3s: Math.max(0, parseInt(src.playedRed3s, 10) || 0),
+                        cardCount: parseInt(src.cardCount, 10) || 0,
+                        cardCalc: {
+                            joker: Math.max(0, parseInt(src.cardCalc?.joker, 10) || 0),
+                            a2: Math.max(0, parseInt(src.cardCalc?.a2, 10) || 0),
+                            k8: Math.max(0, parseInt(src.cardCalc?.k8, 10) || 0),
+                            '74': Math.max(0, parseInt(src.cardCalc?.['74'], 10) || 0),
+                            b3: Math.max(0, parseInt(src.cardCalc?.b3, 10) || 0),
+                            r3: Math.max(0, parseInt(src.cardCalc?.r3, 10) || 0),
+                        }
+                    });
+                }
+                return {
+                    id: p.id || ('p_' + Date.now() + '_' + idx),
+                    name: typeof p.name === 'string' && p.name.trim() ? p.name : `Player ${idx + 1}`,
+                    rounds
+                };
+            });
+
+            const activeTab = (parsed.activeTab === 'leaderboard' || [0, 1, 2, 3].includes(parsed.activeTab))
+                ? parsed.activeTab
+                : 0;
+            const activePlayerIndex = (typeof parsed.activePlayerIndex === 'number' && parsed.activePlayerIndex >= 0 && parsed.activePlayerIndex < normalizedPlayers.length)
+                ? parsed.activePlayerIndex
+                : 0;
+
+            return {
+                activeTab,
+                activePlayerIndex,
+                calcOpen: Boolean(parsed.calcOpen),
+                players: normalizedPlayers
+            };
+        }
+
+        // --- Persistence (localStorage) ---
         function loadState() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed && Array.isArray(parsed.players) && parsed.players.length > 0) {
-                        // Ensure cardCalc and playedRed3s exist on older saves
-                        state.players.forEach(p => {
-                            p.rounds.forEach(r => {
-                                if (!r.cardCalc) r.cardCalc = { joker: 0, a2: 0, k8: 0, '74': 0, b3: 0, r3: 0 };
-                                if (typeof r.playedRed3s !== 'number') r.playedRed3s = 0;
-                            });
-                        });
-                        if (state.activePlayerIndex >= state.players.length) state.activePlayerIndex = 0;
+                    const normalized = normalizeState(JSON.parse(raw));
+                    if (normalized) {
+                        state = normalized;
                         return;
                     }
                 }
             } catch (e) {
                 console.warn('Could not load saved state:', e);
             }
-            // Default 4 players
+            // Default 2 players
             state.players = [
                 createPlayer('Player 1'),
-                createPlayer('Player 2'),
-                createPlayer('Player 3'),
-                createPlayer('Player 4')
+                createPlayer('Player 2')
             ];
             state.activeTab = 0;
             state.activePlayerIndex = 0;
@@ -384,6 +485,128 @@
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
             } catch (e) {
                 console.warn('Could not save state:', e);
+            }
+        }
+
+        // --- Export / Import Save Helpers ---
+        function encodeSaveData(obj) {
+            const json = JSON.stringify(obj);
+            // UTF-8 safe Base64 encoding for emojis/special chars in player names
+            const bytes = new TextEncoder().encode(json);
+            let binary = '';
+            bytes.forEach(b => binary += String.fromCharCode(b));
+            return btoa(binary);
+        }
+
+        function decodeSaveData(input) {
+            const trimmed = input.trim();
+            // Allow either raw JSON or Base64 save code
+            if (trimmed.startsWith('{')) {
+                return JSON.parse(trimmed);
+            }
+            const binary = atob(trimmed);
+            const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+            const json = new TextDecoder().decode(bytes);
+            return JSON.parse(json);
+        }
+
+        function exportSaveFile() {
+            try {
+                const payload = {
+                    app: 'hand-and-foot-scorekeeper',
+                    exportedAt: new Date().toISOString(),
+                    ...state
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const dateStr = new Date().toISOString().slice(0, 10);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `hand-and-foot-save-${dateStr}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast('Save file downloaded!');
+            } catch (e) {
+                console.error(e);
+                showToast('Could not export file', true);
+            }
+        }
+
+        function copySaveCode() {
+            try {
+                const code = encodeSaveData(state);
+                const temp = document.createElement('textarea');
+                temp.value = code;
+                temp.style.position = 'fixed';
+                temp.style.opacity = '0';
+                document.body.appendChild(temp);
+                temp.focus();
+                temp.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(temp);
+                if (ok) {
+                    showToast('Save code copied to clipboard!');
+                } else {
+                    // Fallback: populate textarea so user can copy manually
+                    document.getElementById('importCodeInput').value = code;
+                    showToast('Save code ready in box below');
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('Could not copy save code', true);
+            }
+        }
+
+        function importSaveFile(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    const normalized = normalizeState(parsed);
+                    if (!normalized) throw new Error('Invalid save structure');
+                    state = normalized;
+                    saveState();
+                    render();
+                    closeModal('backupModal');
+                    showToast('Game restored from file!');
+                } catch (err) {
+                    console.error(err);
+                    showToast('Invalid backup file', true);
+                } finally {
+                    event.target.value = '';
+                }
+            };
+            reader.onerror = function () {
+                showToast('Could not read file', true);
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function importSaveCode() {
+            const inputEl = document.getElementById('importCodeInput');
+            const raw = inputEl.value.trim();
+            if (!raw) {
+                showToast('Paste a save code first', true);
+                return;
+            }
+            try {
+                const parsed = decodeSaveData(raw);
+                const normalized = normalizeState(parsed);
+                if (!normalized) throw new Error('Invalid save structure');
+                state = normalized;
+                saveState();
+                inputEl.value = '';
+                render();
+                closeModal('backupModal');
+                showToast('Game restored!');
+            } catch (err) {
+                console.error(err);
+                showToast('Invalid save code', true);
             }
         }
 
@@ -572,7 +795,7 @@
                         </button>
                     </div>
 
-                    <!-- Book Counters -->
+                    <!-- Book & Played Red 3s Counters -->
                     <div class="space-y-2.5">
                         ${renderBookRow('wildBooks', 'Wild Books', 1000, round.wildBooks, 'amber')}
                         ${renderBookRow('cleanBooks', 'Clean Books', 500, round.cleanBooks, 'emerald')}
@@ -833,7 +1056,6 @@
             const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
             r.cardCount = val === '' || val === '-' ? 0 : parseInt(val, 10) || 0;
             saveState();
-            // Update just totals without stealing input focus
             const liveEl = document.getElementById('liveRoundTotal');
             if (liveEl) {
                 const rt = calcRoundTotal(r);
@@ -947,9 +1169,7 @@
             if (resetNames) {
                 state.players = [
                     createPlayer('Player 1'),
-                    createPlayer('Player 2'),
-                    createPlayer('Player 3'),
-                    createPlayer('Player 4')
+                    createPlayer('Player 2')
                 ];
             } else {
                 state.players.forEach(p => {
@@ -982,12 +1202,13 @@
             if (e.target.id === id) closeModal(id);
         }
 
-        function showToast(msg) {
+        function showToast(msg, isError = false) {
             const t = document.getElementById('toast');
             t.textContent = msg;
+            t.className = `fixed top-16 left-1/2 -translate-x-1/2 z-50 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg transition-opacity duration-200 whitespace-nowrap pointer-events-none ${isError ? 'bg-rose-600' : 'bg-slate-900'}`;
             t.classList.remove('opacity-0');
             clearTimeout(window._toastTimer);
-            window._toastTimer = setTimeout(() => t.classList.add('opacity-0'), 1800);
+            window._toastTimer = setTimeout(() => t.classList.add('opacity-0'), 2200);
         }
 
         // --- Init ---
