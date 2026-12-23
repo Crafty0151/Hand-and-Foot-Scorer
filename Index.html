@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hand & Foot Scorekeeper</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        felt: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                            900: '#064e3b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Hide scrollbars on horizontal pill containers while keeping swipeability */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Smooth tap highlight removal for mobile app feel */
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Custom subtle animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.2s ease-out forwards;
+        }
+        /* Toggle Switch Styling */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #059669;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #059669;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans antialiased min-h-screen flex flex-col pb-24">
+
+    <!-- Sticky Mini-Header -->
+    <header class="sticky top-0 z-30 bg-felt-900 text-white shadow-md">
+        <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-felt-700 flex items-center justify-center shrink-0 shadow-inner border border-felt-600">
+                    <i class="fa-solid fa-layer-group text-amber-300 text-base"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 id="headerTitle" class="text-base font-bold leading-tight truncate">Round #1</h1>
+                    <p id="headerSubtitle" class="text-xs text-emerald-200 font-medium truncate">
+                        Min. to lay down: <span class="text-amber-300 font-bold">50 pts</span>
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button onclick="openModal('rulesModal')" class="px-3 py-2 rounded-xl bg-felt-800 hover:bg-felt-700 active:scale-95 transition text-xs font-semibold flex items-center gap-1.5 border border-felt-700" aria-label="Point Values">
+                    <i class="fa-solid fa-circle-info text-amber-300"></i>
+                    <span>Points</span>
+                </button>
+                <button onclick="openModal('playersModal')" class="p-2 w-9 h-9 rounded-xl bg-felt-800 hover:bg-felt-700 active:scale-95 transition flex items-center justify-center border border-felt-700" aria-label="Manage Players">
+                    <i class="fa-solid fa-users text-emerald-100 text-sm"></i>
+                </button>
+                <button onclick="openModal('resetModal')" class="p-2 w-9 h-9 rounded-xl bg-rose-600/90 hover:bg-rose-600 active:scale-95 transition flex items-center justify-center border border-rose-500/50" aria-label="New Game">
+                    <i class="fa-solid fa-rotate-right text-white text-sm"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main App Container -->
+    <main class="max-w-lg mx-auto w-full flex-1 px-3 pt-3">
+
+        <!-- Round View Container -->
+        <section id="roundView" class="space-y-3 animate-fade-in">
+            <!-- Horizontal Player Pill Selector -->
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1" id="playerPillsContainer">
+                <!-- Populated by JS -->
+            </div>
+
+            <!-- Active Player Score Card -->
+            <div id="playerScoreCard" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- Leaderboard / Summary View Container -->
+        <section id="leaderboardView" class="hidden space-y-3 animate-fade-in">
+            <!-- Populated by JS -->
+        </section>
+
+    </main>
+
+    <!-- Fixed Bottom Navigation Bar -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(0,0,0,0.06)]">
+        <div class="max-w-lg mx-auto grid grid-cols-5 h-16">
+            <button onclick="switchTab(0)" id="nav-0" class="nav-btn flex flex-col items-center justify-center gap-1 transition active:scale-95">
+                <span class="nav-badge w-8 h-6 rounded-full flex items-center justify-center text-xs font-bold">R1</span>
+                <span class="text-[11px] font-semibold">50 pts</span>
+            </button>
+            <button onclick="switchTab(1)" id="nav-1" class="nav-btn flex flex-col items-center justify-center gap-1 transition active:scale-95">
+                <span class="nav-badge w-8 h-6 rounded-full flex items-center justify-center text-xs font-bold">R2</span>
+                <span class="text-[11px] font-semibold">90 pts</span>
+            </button>
+            <button onclick="switchTab(2)" id="nav-2" class="nav-btn flex flex-col items-center justify-center gap-1 transition active:scale-95">
+                <span class="nav-badge w-8 h-6 rounded-full flex items-center justify-center text-xs font-bold">R3</span>
+                <span class="text-[11px] font-semibold">120 pts</span>
+            </button>
+            <button onclick="switchTab(3)" id="nav-3" class="nav-btn flex flex-col items-center justify-center gap-1 transition active:scale-95">
+                <span class="nav-badge w-8 h-6 rounded-full flex items-center justify-center text-xs font-bold">R4</span>
+                <span class="text-[11px] font-semibold">150 pts</span>
+            </button>
+            <button onclick="switchTab('leaderboard')" id="nav-leaderboard" class="nav-btn flex flex-col items-center justify-center gap-1 transition active:scale-95">
+                <span class="nav-badge w-8 h-6 rounded-full flex items-center justify-center text-sm"><i class="fa-solid fa-trophy"></i></span>
+                <span class="text-[11px] font-semibold">Scores</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Point Values / Rules Modal -->
+    <div id="rulesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" onclick="closeModalOnBackdrop(event, 'rulesModal')">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden animate-fade-in">
+            <div class="bg-felt-900 text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-book-open text-amber-300"></i>
+                    <h2 class="font-bold text-lg">Point Values</h2>
+                </div>
+                <button onclick="closeModal('rulesModal')" class="w-8 h-8 rounded-full bg-felt-800 flex items-center justify-center text-emerald-100 hover:bg-felt-700">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto text-sm">
+                <!-- Bonuses & Books -->
+                <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Bonuses & Books</h3>
+                    <div class="bg-slate-50 rounded-2xl border border-slate-200/80 divide-y divide-slate-200/80">
+                        <div class="flex justify-between px-3.5 py-2.5">
+                            <span class="font-medium text-slate-700">Perfect Cut (22 cards)</span>
+                            <span class="font-bold text-emerald-700">+100</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2.5">
+                            <span class="font-medium text-slate-700">Going Out</span>
+                            <span class="font-bold text-emerald-700">+300</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2.5 bg-amber-50/60">
+                            <span class="font-bold text-amber-900">Wild Book (Jokers & 2s)</span>
+                            <span class="font-bold text-amber-700">+1,000</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2.5">
+                            <span class="font-medium text-slate-700">Clean Book</span>
+                            <span class="font-bold text-emerald-700">+500</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2.5">
+                            <span class="font-medium text-slate-700">Dirty Book</span>
+                            <span class="font-bold text-emerald-700">+300</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Card Values -->
+                <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Individual Card Values</h3>
+                    <p class="text-xs text-slate-500 mb-2">Wild Cards: <strong>Jokers & 2s</strong></p>
+                    <div class="bg-slate-50 rounded-2xl border border-slate-200/80 divide-y divide-slate-200/80">
+                        <div class="flex justify-between px-3.5 py-2">
+                            <span class="font-medium text-slate-700">Joker</span>
+                            <span class="font-bold text-slate-900">50 pts</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2">
+                            <span class="font-medium text-slate-700">A & 2</span>
+                            <span class="font-bold text-slate-900">20 pts</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2">
+                            <span class="font-medium text-slate-700">K, Q, J, 10, 9, 8</span>
+                            <span class="font-bold text-slate-900">10 pts</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2">
+                            <span class="font-medium text-slate-700">7, 6, 5, 4</span>
+                            <span class="font-bold text-slate-900">5 pts</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2 bg-rose-50/60">
+                            <span class="font-bold text-rose-800">Played Red 3s</span>
+                            <span class="font-bold text-emerald-700">+100 pts</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2">
+                            <span class="font-medium text-slate-700">Black 3</span>
+                            <span class="font-bold text-rose-600">-100 pts</span>
+                        </div>
+                        <div class="flex justify-between px-3.5 py-2">
+                            <span class="font-medium text-slate-700">Unplayed Red 3 (in hand/foot)</span>
+                            <span class="font-bold text-rose-600">-300 pts</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Minimums -->
+                <div>
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Minimums to Lay Down</h3>
+                    <div class="grid grid-cols-4 gap-2 text-center">
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
+                            <div class="text-[11px] font-semibold text-emerald-700">R1</div>
+                            <div class="font-bold text-emerald-900">50</div>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
+                            <div class="text-[11px] font-semibold text-emerald-700">R2</div>
+                            <div class="font-bold text-emerald-900">90</div>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
+                            <div class="text-[11px] font-semibold text-emerald-700">R3</div>
+                            <div class="font-bold text-emerald-900">120</div>
+                        </div>
+                        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2">
+                            <div class="text-[11px] font-semibold text-emerald-700">R4</div>
+                            <div class="font-bold text-emerald-900">150</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Players / Teams Management Modal -->
+    <div id="playersModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" onclick="closeModalOnBackdrop(event, 'playersModal')">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-sm w-full overflow-hidden animate-fade-in">
+            <div class="bg-felt-900 text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-users text-amber-300"></i>
+                    <h2 class="font-bold text-lg">Players / Teams</h2>
+                </div>
+                <button onclick="closeModal('playersModal')" class="w-8 h-8 rounded-full bg-felt-800 flex items-center justify-center text-emerald-100 hover:bg-felt-700">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-3 max-h-[65vh] overflow-y-auto" id="playersListEditor">
+                <!-- Populated by JS -->
+            </div>
+            <div class="px-5 pb-5 pt-2 flex flex-col gap-2 border-t border-slate-100">
+                <button id="addPlayerBtn" onclick="addPlayer()" class="w-full py-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-sm border border-emerald-200 active:scale-[0.98] transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-plus"></i> Add Player / Team
+                </button>
+                <button onclick="closeModal('playersModal')" class="w-full py-3 rounded-xl bg-felt-900 text-white font-bold text-sm active:scale-[0.98] transition">
+                    Done
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reset / New Game Confirmation Modal -->
+    <div id="resetModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" onclick="closeModalOnBackdrop(event, 'resetModal')">
+        <div class="bg-white rounded-3xl shadow-2xl max-w-xs w-full overflow-hidden animate-fade-in p-6 text-center space-y-4">
+            <div class="w-14 h-14 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto text-2xl">
+                <i class="fa-solid fa-rotate-right"></i>
+            </div>
+            <div>
+                <h2 class="text-lg font-bold text-slate-900">Start New Game?</h2>
+                <p class="text-sm text-slate-500 mt-1">This will clear all scores for every round. Player names can be kept or reset.</p>
+            </div>
+            <div class="space-y-2 pt-2">
+                <button onclick="resetGame(false)" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm active:scale-[0.98] transition">
+                    Clear Scores (Keep Names)
+                </button>
+                <button onclick="resetGame(true)" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm active:scale-[0.98] transition">
+                    Reset Everything
+                </button>
+                <button onclick="closeModal('resetModal')" class="w-full py-2.5 rounded-xl text-slate-500 font-medium text-sm hover:text-slate-700">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200">
+        Saved
+    </div>
+
+    <script>
+        // --- Constants & Configuration ---
+        const ROUND_MINIMUMS = [50, 90, 120, 150];
+        const MAX_PLAYERS = 8;
+        const STORAGE_KEY = 'hand_and_foot_gocc_v1';
+
+        const CARD_CALC_ITEMS = [
+            { key: 'joker', label: 'Joker', pts: 50, color: 'text-purple-700 bg-purple-50 border-purple-200' },
+            { key: 'a2', label: 'A & 2', pts: 20, color: 'text-blue-700 bg-blue-50 border-blue-200' },
+            { key: 'k8', label: 'K – 8', pts: 10, color: 'text-slate-700 bg-slate-50 border-slate-200' },
+            { key: '74', label: '7 – 4', pts: 5, color: 'text-slate-600 bg-slate-50 border-slate-200' },
+            { key: 'b3', label: 'Black 3', pts: -100, color: 'text-slate-900 bg-slate-200 border-slate-300' },
+            { key: 'r3', label: 'Unplayed Red 3', pts: -300, color: 'text-rose-700 bg-rose-50 border-rose-200' },
+        ];
+
+        // --- State ---
+        let state = {
+            activeTab: 0, // 0..3 for rounds, 'leaderboard' for summary
+            activePlayerIndex: 0,
+            calcOpen: false,
+            players: []
+        };
+
+        // Helper to create an empty round score object
+        function createEmptyRound() {
+            return {
+                perfectCut: false,
+                goingOut: false,
+                wildBooks: 0,
+                cleanBooks: 0,
+                dirtyBooks: 0,
+                playedRed3s: 0,
+                cardCount: 0,
+                cardCalc: { joker: 0, a2: 0, k8: 0, '74': 0, b3: 0, r3: 0 }
+            };
+        }
+
+        // Helper to create a new player
+        function createPlayer(name) {
+            return {
+                id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                name: name,
+                rounds: [createEmptyRound(), createEmptyRound(), createEmptyRound(), createEmptyRound()]
+            };
+        }
+
+        // --- Persistence ---
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.players) && parsed.players.length > 0) {
+                        // Ensure cardCalc and playedRed3s exist on older saves
+                        state.players.forEach(p => {
+                            p.rounds.forEach(r => {
+                                if (!r.cardCalc) r.cardCalc = { joker: 0, a2: 0, k8: 0, '74': 0, b3: 0, r3: 0 };
+                                if (typeof r.playedRed3s !== 'number') r.playedRed3s = 0;
+                            });
+                        });
+                        if (state.activePlayerIndex >= state.players.length) state.activePlayerIndex = 0;
+                        return;
+                    }
+                }
+            } catch (e) {
+                console.warn('Could not load saved state:', e);
+            }
+            // Default 4 players
+            state.players = [
+                createPlayer('Player 1'),
+                createPlayer('Player 2'),
+                createPlayer('Player 3'),
+                createPlayer('Player 4')
+            ];
+            state.activeTab = 0;
+            state.activePlayerIndex = 0;
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.warn('Could not save state:', e);
+            }
+        }
+
+        // --- Score Calculations ---
+        function calcRoundTotal(roundObj) {
+            return (
+                (roundObj.perfectCut ? 100 : 0) +
+                (roundObj.goingOut ? 300 : 0) +
+                ((roundObj.wildBooks || 0) * 1000) +
+                ((roundObj.cleanBooks || 0) * 500) +
+                ((roundObj.dirtyBooks || 0) * 300) +
+                ((roundObj.playedRed3s || 0) * 100) +
+                (Number(roundObj.cardCount) || 0)
+            );
+        }
+
+        function calcCumulativeUpTo(player, roundIndex) {
+            let total = 0;
+            for (let i = 0; i <= roundIndex; i++) {
+                total += calcRoundTotal(player.rounds[i]);
+            }
+            return total;
+        }
+
+        function fmt(num) {
+            return Number(num || 0).toLocaleString();
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // --- Rendering ---
+        function render() {
+            updateHeader();
+            updateNav();
+
+            const roundView = document.getElementById('roundView');
+            const leaderboardView = document.getElementById('leaderboardView');
+
+            if (state.activeTab === 'leaderboard') {
+                roundView.classList.add('hidden');
+                leaderboardView.classList.remove('hidden');
+                renderLeaderboard();
+            } else {
+                leaderboardView.classList.add('hidden');
+                roundView.classList.remove('hidden');
+                renderPlayerPills();
+                renderPlayerScoreCard();
+            }
+        }
+
+        function updateHeader() {
+            const titleEl = document.getElementById('headerTitle');
+            const subEl = document.getElementById('headerSubtitle');
+            if (state.activeTab === 'leaderboard') {
+                titleEl.textContent = 'Scores & Standings';
+                subEl.innerHTML = `<span class="text-emerald-200">${state.players.length} Players/Teams • 4 Rounds</span>`;
+            } else {
+                const r = state.activeTab;
+                titleEl.textContent = `Round #${r + 1}`;
+                subEl.innerHTML = `Min. to lay down: <span class="text-amber-300 font-bold">${ROUND_MINIMUMS[r]} pts</span>`;
+            }
+        }
+
+        function updateNav() {
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-felt-800');
+                btn.classList.add('text-slate-400');
+                const badge = btn.querySelector('.nav-badge');
+                badge.classList.remove('bg-felt-900', 'text-amber-300', 'shadow-sm');
+                badge.classList.add('bg-transparent');
+            });
+
+            const activeBtn = document.getElementById(`nav-${state.activeTab}`);
+            if (activeBtn) {
+                activeBtn.classList.remove('text-slate-400');
+                activeBtn.classList.add('text-felt-800');
+                const badge = activeBtn.querySelector('.nav-badge');
+                badge.classList.remove('bg-transparent');
+                badge.classList.add('bg-felt-900', 'text-amber-300', 'shadow-sm');
+            }
+        }
+
+        function renderPlayerPills() {
+            const container = document.getElementById('playerPillsContainer');
+            const rIdx = state.activeTab;
+
+            container.innerHTML = state.players.map((p, idx) => {
+                const isActive = idx === state.activePlayerIndex;
+                const rTotal = calcRoundTotal(p.rounds[rIdx]);
+                return `
+                    <button
+                        onclick="selectPlayer(${idx})"
+                        class="shrink-0 px-4 py-2 rounded-full text-sm font-semibold transition active:scale-95 flex items-center gap-2 border ${
+                            isActive
+                                ? 'bg-felt-900 text-white border-felt-900 shadow-sm'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }"
+                    >
+                        <span class="truncate max-w-[110px]">${escapeHtml(p.name)}</span>
+                        <span class="text-[11px] font-bold px-1.5 py-0.5 rounded-full ${
+                            isActive ? 'bg-felt-700 text-amber-300' : 'bg-slate-100 text-slate-500'
+                        }">${fmt(rTotal)}</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderPlayerScoreCard() {
+            const container = document.getElementById('playerScoreCard');
+            const rIdx = state.activeTab;
+            const pIdx = state.activePlayerIndex;
+            const player = state.players[pIdx];
+            const round = player.rounds[rIdx];
+
+            const roundTotal = calcRoundTotal(round);
+            const prevCum = rIdx > 0 ? calcCumulativeUpTo(player, rIdx - 1) : 0;
+            const newCum = prevCum + roundTotal;
+
+            // Quick card calc total preview
+            let calcSum = 0;
+            CARD_CALC_ITEMS.forEach(item => {
+                calcSum += (round.cardCalc[item.key] || 0) * item.pts;
+            });
+
+            container.innerHTML = `
+                <!-- Player Card Header -->
+                <div class="bg-slate-50 px-4 py-3 border-b border-slate-200/80 flex items-center justify-between">
+                    <div class="min-w-0">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Round ${rIdx + 1} Scoring</span>
+                        <button onclick="openModal('playersModal')" class="flex items-center gap-2 text-left group" title="Tap to rename player">
+                            <h2 class="text-lg font-extrabold text-slate-900 leading-tight truncate group-hover:text-felt-800">${escapeHtml(player.name)}</h2>
+                            <i class="fa-solid fa-pen text-xs text-slate-400 group-hover:text-emerald-600"></i>
+                        </button>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <span class="text-[11px] font-semibold text-slate-400 block">Round Total</span>
+                        <span id="liveRoundTotal" class="text-2xl font-extrabold ${roundTotal < 0 ? 'text-rose-600' : 'text-felt-700'}">${fmt(roundTotal)}</span>
+                    </div>
+                </div>
+
+                <!-- Scoring Inputs -->
+                <div class="p-4 space-y-4">
+
+                    <!-- Toggles: Perfect Cut & Going Out -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <button
+                            onclick="toggleBonus('perfectCut')"
+                            class="p-3.5 rounded-2xl border-2 text-left transition active:scale-[0.97] flex flex-col justify-between gap-2 ${
+                                round.perfectCut
+                                    ? 'bg-emerald-50 border-emerald-600 shadow-xs'
+                                    : 'bg-white border-slate-200 hover:border-slate-300'
+                            }"
+                        >
+                            <div class="flex items-center justify-between w-full">
+                                <span class="text-xs font-bold ${round.perfectCut ? 'text-emerald-800' : 'text-slate-500'}">+100 pts</span>
+                                <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                                    round.perfectCut ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-300'
+                                }">
+                                    <i class="fa-solid fa-check"></i>
+                                </span>
+                            </div>
+                            <span class="font-bold text-sm ${round.perfectCut ? 'text-emerald-950' : 'text-slate-700'}">Perfect Cut</span>
+                        </button>
+
+                        <button
+                            onclick="toggleBonus('goingOut')"
+                            class="p-3.5 rounded-2xl border-2 text-left transition active:scale-[0.97] flex flex-col justify-between gap-2 ${
+                                round.goingOut
+                                    ? 'bg-emerald-50 border-emerald-600 shadow-xs'
+                                    : 'bg-white border-slate-200 hover:border-slate-300'
+                            }"
+                        >
+                            <div class="flex items-center justify-between w-full">
+                                <span class="text-xs font-bold ${round.goingOut ? 'text-emerald-800' : 'text-slate-500'}">+300 pts</span>
+                                <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                                    round.goingOut ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-300'
+                                }">
+                                    <i class="fa-solid fa-check"></i>
+                                </span>
+                            </div>
+                            <span class="font-bold text-sm ${round.goingOut ? 'text-emerald-950' : 'text-slate-700'}">Going Out</span>
+                        </button>
+                    </div>
+
+                    <!-- Book Counters -->
+                    <div class="space-y-2.5">
+                        ${renderBookRow('wildBooks', 'Wild Books', 1000, round.wildBooks, 'amber')}
+                        ${renderBookRow('cleanBooks', 'Clean Books', 500, round.cleanBooks, 'emerald')}
+                        ${renderBookRow('dirtyBooks', 'Dirty Books', 300, round.dirtyBooks, 'slate')}
+                        ${renderBookRow('playedRed3s', 'Played Red 3s', 100, round.playedRed3s || 0, 'rose')}
+                    </div>
+
+                    <!-- Card Count Input + Quick Calculator Drawer -->
+                    <div class="bg-slate-50 rounded-2xl border border-slate-200/80 p-3.5 space-y-3">
+                        <div class="flex items-center justify-between gap-3">
+                            <div>
+                                <label for="cardCountInput" class="block font-bold text-sm text-slate-800">Card Count</label>
+                                <span class="text-xs text-slate-500">Supports negative (e.g. -300)</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <button
+                                    onclick="flipCardCountSign()"
+                                    class="h-12 px-3 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-sm active:scale-95 transition hover:bg-slate-100"
+                                    title="Toggle positive/negative"
+                                >±</button>
+                                <input
+                                    id="cardCountInput"
+                                    type="number"
+                                    inputmode="numeric"
+                                    value="${round.cardCount === 0 ? '' : round.cardCount}"
+                                    placeholder="0"
+                                    oninput="updateCardCount(this.value)"
+                                    class="w-28 h-12 rounded-xl border border-slate-300 bg-white px-3 text-right text-lg font-extrabold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                />
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Calculator Toggle -->
+                        <button
+                            onclick="toggleCalc()"
+                            class="w-full py-2 px-3 rounded-xl bg-white border border-slate-200 text-xs font-bold text-felt-800 flex items-center justify-between hover:bg-emerald-50/50 transition"
+                        >
+                            <span class="flex items-center gap-2">
+                                <i class="fa-solid fa-calculator text-emerald-600"></i>
+                                Quick Card Calculator
+                            </span>
+                            <i class="fa-solid fa-chevron-${state.calcOpen ? 'up' : 'down'} text-slate-400"></i>
+                        </button>
+
+                        <!-- Calculator Body -->
+                        <div class="${state.calcOpen ? 'block' : 'hidden'} space-y-2 pt-1 animate-fade-in">
+                            <div class="grid grid-cols-1 gap-2">
+                                ${CARD_CALC_ITEMS.map(item => {
+                                    const count = round.cardCalc[item.key] || 0;
+                                    const sub = count * item.pts;
+                                    return `
+                                    <div class="flex items-center justify-between bg-white rounded-xl border border-slate-200 px-2.5 py-2">
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-bold px-2 py-0.5 rounded-md border ${item.color}">${item.label}</span>
+                                            <span class="text-xs font-semibold text-slate-400">${item.pts > 0 ? '+' : ''}${item.pts}</span>
+                                        </div>
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-bold w-12 text-right ${sub < 0 ? 'text-rose-600' : 'text-slate-600'}">${sub !== 0 ? fmt(sub) : ''}</span>
+                                            <div class="flex items-center gap-1">
+                                                <button onclick="stepCalc('${item.key}', -1)" class="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 active:scale-90 text-slate-700 font-bold flex items-center justify-center">-</button>
+                                                <span class="w-6 text-center text-sm font-bold text-slate-900">${count}</span>
+                                                <button onclick="stepCalc('${item.key}', 1)" class="w-8 h-8 rounded-lg bg-emerald-100 hover:bg-emerald-200 active:scale-90 text-emerald-800 font-bold flex items-center justify-center">+</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                            <div class="flex items-center justify-between pt-1">
+                                <button onclick="clearCalc()" class="text-xs font-semibold text-rose-600 hover:underline px-2 py-1">
+                                    Clear Calc
+                                </button>
+                                <button onclick="applyCalc()" class="px-4 py-2 rounded-xl bg-felt-900 text-white text-xs font-bold active:scale-95 transition">
+                                    Apply ${fmt(calcSum)} pts
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Summary Footer inside Card -->
+                <div class="bg-slate-900 text-white px-4 py-3.5 grid grid-cols-3 divide-x divide-slate-700/80 text-center">
+                    <div>
+                        <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Prev. Total</span>
+                        <span class="text-sm font-bold text-slate-200">${fmt(prevCum)}</span>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Round #${rIdx + 1}</span>
+                        <span class="text-sm font-bold ${roundTotal < 0 ? 'text-rose-400' : 'text-emerald-400'}">${roundTotal > 0 ? '+' : ''}${fmt(roundTotal)}</span>
+                    </div>
+                    <div>
+                        <span class="block text-[10px] uppercase tracking-wider text-amber-300 font-semibold">${rIdx === 3 ? 'Final Score' : 'Cumulative'}</span>
+                        <span class="text-base font-extrabold text-white">${fmt(newCum)}</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderBookRow(field, label, ptsEach, count, theme) {
+            const sub = (count || 0) * ptsEach;
+            const themes = {
+                amber: {
+                    bg: 'bg-amber-50/70',
+                    border: 'border-amber-200',
+                    badge: 'bg-amber-200/70 text-amber-900',
+                    sub: 'text-amber-800',
+                    plus: 'bg-amber-500 hover:bg-amber-600 text-white'
+                },
+                emerald: {
+                    bg: 'bg-emerald-50/60',
+                    border: 'border-emerald-200',
+                    badge: 'bg-emerald-200/60 text-emerald-900',
+                    sub: 'text-emerald-800',
+                    plus: 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                },
+                slate: {
+                    bg: 'bg-white',
+                    border: 'border-slate-200',
+                    badge: 'bg-slate-100 text-slate-700',
+                    sub: 'text-slate-700',
+                    plus: 'bg-slate-700 hover:bg-slate-800 text-white'
+                },
+                rose: {
+                    bg: 'bg-rose-50/70',
+                    border: 'border-rose-200',
+                    badge: 'bg-rose-200/70 text-rose-900',
+                    sub: 'text-rose-800',
+                    plus: 'bg-rose-600 hover:bg-rose-700 text-white'
+                }
+            }[theme];
+
+            return `
+                <div class="flex items-center justify-between p-3 rounded-2xl border ${themes.bg} ${themes.border}">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <span class="font-bold text-sm text-slate-900">${label}</span>
+                            <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ${themes.badge}">${fmt(ptsEach)}</span>
+                        </div>
+                        <span class="text-xs font-semibold ${themes.sub} block mt-0.5">
+                            ${count} × ${fmt(ptsEach)} = <strong class="font-extrabold">${fmt(sub)}</strong>
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button
+                            onclick="stepBook('${field}', -1)"
+                            class="w-11 h-11 rounded-xl bg-white border border-slate-300 text-slate-700 font-bold text-xl flex items-center justify-center active:scale-90 transition shadow-xs"
+                            aria-label="Decrease ${label}"
+                        >−</button>
+                        <span class="w-7 text-center text-lg font-extrabold text-slate-900">${count}</span>
+                        <button
+                            onclick="stepBook('${field}', 1)"
+                            class="w-11 h-11 rounded-xl ${themes.plus} font-bold text-xl flex items-center justify-center active:scale-90 transition shadow-xs"
+                            aria-label="Increase ${label}"
+                        >+</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderLeaderboard() {
+            const container = document.getElementById('leaderboardView');
+
+            const ranked = state.players.map((p, idx) => {
+                const rTotals = p.rounds.map(r => calcRoundTotal(r));
+                const grandTotal = rTotals.reduce((a, b) => a + b, 0);
+                return { ...p, originalIndex: idx, rTotals, grandTotal };
+            }).sort((a, b) => b.grandTotal - a.grandTotal);
+
+            const highScore = ranked[0]?.grandTotal ?? 0;
+
+            container.innerHTML = `
+                <!-- Leader Highlight Card -->
+                <div class="bg-gradient-to-br from-felt-900 to-emerald-800 rounded-2xl p-4 text-white shadow-md flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-2xl bg-amber-400 text-amber-950 flex items-center justify-center text-2xl shadow-sm shrink-0">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <div>
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Current Leader</span>
+                            <h2 class="text-xl font-extrabold leading-tight">${escapeHtml(ranked[0]?.name || '—')}</h2>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-2xl font-extrabold text-amber-300">${fmt(highScore)}</span>
+                        <span class="block text-[11px] text-emerald-200 font-medium">Total pts</span>
+                    </div>
+                </div>
+
+                <!-- Ranked Table -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                                <tr>
+                                    <th class="py-3 pl-3 pr-1">#</th>
+                                    <th class="py-3 px-2">Player</th>
+                                    <th class="py-3 px-1.5 text-right">R1</th>
+                                    <th class="py-3 px-1.5 text-right">R2</th>
+                                    <th class="py-3 px-1.5 text-right">R3</th>
+                                    <th class="py-3 px-1.5 text-right">R4</th>
+                                    <th class="py-3 pl-2 pr-3 text-right">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100">
+                                ${ranked.map((p, rankIdx) => {
+                                    const isLeader = rankIdx === 0 && p.grandTotal !== 0;
+                                    return `
+                                    <tr class="${isLeader ? 'bg-amber-50/60' : 'hover:bg-slate-50'}">
+                                        <td class="py-3.5 pl-3 pr-1 font-bold ${isLeader ? 'text-amber-600' : 'text-slate-400'}">
+                                            ${rankIdx === 0 ? '<i class="fa-solid fa-crown text-amber-500"></i>' : rankIdx + 1}
+                                        </td>
+                                        <td class="py-3.5 px-2 font-bold text-slate-900 max-w-[100px] truncate">${escapeHtml(p.name)}</td>
+                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[0])}</td>
+                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[1])}</td>
+                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[2])}</td>
+                                        <td class="py-3.5 px-1.5 text-right text-xs text-slate-600 tabular-nums">${fmt(p.rTotals[3])}</td>
+                                        <td class="py-3.5 pl-2 pr-3 text-right font-extrabold tabular-nums ${p.grandTotal < 0 ? 'text-rose-600' : 'text-felt-800'}">${fmt(p.grandTotal)}</td>
+                                    </tr>
+                                    `;
+                                }).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- Actions ---
+        function switchTab(tab) {
+            state.activeTab = tab;
+            saveState();
+            render();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function selectPlayer(idx) {
+            state.activePlayerIndex = idx;
+            saveState();
+            render();
+        }
+
+        function toggleBonus(field) {
+            const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
+            r[field] = !r[field];
+            saveState();
+            render();
+        }
+
+        function stepBook(field, delta) {
+            const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
+            r[field] = Math.max(0, (r[field] || 0) + delta);
+            saveState();
+            render();
+        }
+
+        function updateCardCount(val) {
+            const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
+            r.cardCount = val === '' || val === '-' ? 0 : parseInt(val, 10) || 0;
+            saveState();
+            // Update just totals without stealing input focus
+            const liveEl = document.getElementById('liveRoundTotal');
+            if (liveEl) {
+                const rt = calcRoundTotal(r);
+                liveEl.textContent = fmt(rt);
+                liveEl.className = `text-2xl font-extrabold ${rt < 0 ? 'text-rose-600' : 'text-felt-700'}`;
+            }
+            renderPlayerPills();
+        }
+
+        function flipCardCountSign() {
+            const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
+            r.cardCount = (Number(r.cardCount) || 0) * -1;
+            saveState();
+            render();
+        }
+
+        function toggleCalc() {
+            state.calcOpen = !state.calcOpen;
+            saveState();
+            renderPlayerScoreCard();
+        }
+
+        function stepCalc(key, delta) {
+            const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
+            r.cardCalc[key] = Math.max(0, (r.cardCalc[key] || 0) + delta);
+            saveState();
+            renderPlayerScoreCard();
+        }
+
+        function clearCalc() {
+            const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
+            r.cardCalc = { joker: 0, a2: 0, k8: 0, '74': 0, b3: 0, r3: 0 };
+            saveState();
+            renderPlayerScoreCard();
+        }
+
+        function applyCalc() {
+            const r = state.players[state.activePlayerIndex].rounds[state.activeTab];
+            let sum = 0;
+            CARD_CALC_ITEMS.forEach(item => {
+                sum += (r.cardCalc[item.key] || 0) * item.pts;
+            });
+            r.cardCount = sum;
+            state.calcOpen = false;
+            saveState();
+            render();
+            showToast(`Applied ${fmt(sum)} pts to Card Count`);
+        }
+
+        // --- Player Management ---
+        function renderPlayersEditor() {
+            const container = document.getElementById('playersListEditor');
+            container.innerHTML = state.players.map((p, idx) => `
+                <div class="flex items-center gap-2">
+                    <span class="w-6 text-xs font-bold text-slate-400 text-center">${idx + 1}</span>
+                    <input
+                        type="text"
+                        value="${escapeHtml(p.name)}"
+                        oninput="renamePlayer(${idx}, this.value, false)"
+                        onchange="renamePlayer(${idx}, this.value, true)"
+                        placeholder="Player ${idx + 1}"
+                        class="flex-1 h-11 rounded-xl border border-slate-300 px-3 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                    <button
+                        onclick="removePlayer(${idx})"
+                        class="w-11 h-11 rounded-xl flex items-center justify-center transition ${
+                            state.players.length <= 2
+                                ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
+                                : 'bg-rose-50 text-rose-600 hover:bg-rose-100 active:scale-90'
+                        }"
+                        ${state.players.length <= 2 ? 'disabled' : ''}
+                        aria-label="Remove player"
+                    >
+                        <i class="fa-solid fa-trash-can text-sm"></i>
+                    </button>
+                </div>
+            `).join('');
+
+            const addBtn = document.getElementById('addPlayerBtn');
+            addBtn.disabled = state.players.length >= MAX_PLAYERS;
+            addBtn.classList.toggle('opacity-50', state.players.length >= MAX_PLAYERS);
+        }
+
+        function renamePlayer(idx, newName, fallbackOnEmpty = true) {
+            const trimmed = newName.trim();
+            state.players[idx].name = trimmed || (fallbackOnEmpty ? `Player ${idx + 1}` : newName);
+            saveState();
+            render();
+        }
+
+        function addPlayer() {
+            if (state.players.length >= MAX_PLAYERS) return;
+            state.players.push(createPlayer(`Player ${state.players.length + 1}`));
+            saveState();
+            renderPlayersEditor();
+            render();
+        }
+
+        function removePlayer(idx) {
+            if (state.players.length <= 2) return;
+            state.players.splice(idx, 1);
+            if (state.activePlayerIndex >= state.players.length) {
+                state.activePlayerIndex = state.players.length - 1;
+            }
+            saveState();
+            renderPlayersEditor();
+            render();
+        }
+
+        function resetGame(resetNames) {
+            if (resetNames) {
+                state.players = [
+                    createPlayer('Player 1'),
+                    createPlayer('Player 2'),
+                    createPlayer('Player 3'),
+                    createPlayer('Player 4')
+                ];
+            } else {
+                state.players.forEach(p => {
+                    p.rounds = [createEmptyRound(), createEmptyRound(), createEmptyRound(), createEmptyRound()];
+                });
+            }
+            state.activeTab = 0;
+            state.activePlayerIndex = 0;
+            saveState();
+            closeModal('resetModal');
+            render();
+            showToast('New game started!');
+        }
+
+        // --- Modals & Toast ---
+        function openModal(id) {
+            if (id === 'playersModal') renderPlayersEditor();
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function closeModalOnBackdrop(e, id) {
+            if (e.target.id === id) closeModal(id);
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.classList.remove('opacity-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => t.classList.add('opacity-0'), 1800);
+        }
+
+        // --- Init ---
+        loadState();
+        render();
+    </script>
+</body>
+</html>
